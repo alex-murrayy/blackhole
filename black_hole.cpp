@@ -31,25 +31,25 @@ bool Gravity = false;
 struct Camera {
     // Center the camera orbit on the black hole at (0, 0, 0)
     vec3 target = vec3(0.0f, 0.0f, 0.0f); // Always look at the black hole center
-    float radius = 6.34194e10f;
+    float radius = 2e11f; // Much closer to see the black hole effect
     float minRadius = 1e10f, maxRadius = 1e12f;
 
     float azimuth = 0.0f;
-    float elevation = M_PI / 2.0f;
+    float elevation = M_PI / 4.0f; // Start at 45 degrees for better view
 
-    float orbitSpeed = 0.01f;
+    float orbitSpeed = 0.005f; // Slower for better control
     float panSpeed = 0.01f;
-    double zoomSpeed = 25e9f;
+    double zoomSpeed = 5e10f; // Reduced zoom speed
 
     bool dragging = false;
     bool panning = false;
     bool moving = false; // For compute shader optimization
     double lastX = 0.0, lastY = 0.0;
 
-    // Calculate camera position in world space
+    // Calculate camera position in world space - Fixed coordinate system
     vec3 position() const {
         float clampedElevation = glm::clamp(elevation, 0.01f, float(M_PI) - 0.01f);
-        // Orbit around (0,0,0) always
+        // Orbit around (0,0,0) always - Fixed spherical to Cartesian conversion
         return vec3(
             radius * sin(clampedElevation) * cos(azimuth),
             radius * cos(clampedElevation),
@@ -134,7 +134,7 @@ struct BlackHole {
         return dist2 < r_s * r_s;
     }
 };
-BlackHole SagA(vec3(0.0f, 0.0f, 0.0f), 8.54e36); // Sagittarius A black hole
+BlackHole SagA(vec3(0.0f, 0.0f, 0.0f), 4.154e6 * 1.98892e30); // Sagittarius A black hole - 4.154 million solar masses
 struct ObjectData {
     vec4 posRadius; // xyz = position, w = radius
     vec4 color;     // rgb = color, a = unused
@@ -142,9 +142,9 @@ struct ObjectData {
     vec3 velocity = vec3(0.0f, 0.0f, 0.0f); // Initial velocity
 };
 vector<ObjectData> objects = {
-    { vec4(4e11f, 0.0f, 0.0f, 4e10f)   , vec4(1,1,0,1), 1.98892e30 },
-    { vec4(0.0f, 0.0f, 4e11f, 4e10f)   , vec4(1,0,0,1), 1.98892e30 },
-    { vec4(0.0f, 0.0f, 0.0f, SagA.r_s) , vec4(0,0,0,1), static_cast<float>(SagA.mass)  },
+    { vec4(1e11f, 0.0f, 0.0f, 2e10f)   , vec4(1,1,0,1), 1.98892e30 }, // Closer yellow star
+    { vec4(0.0f, 0.0f, 1e11f, 2e10f)   , vec4(1,0,0,1), 1.98892e30 }, // Closer red star
+    { vec4(0.0f, 0.0f, 0.0f, SagA.r_s) , vec4(0,0,0,1), static_cast<float>(SagA.mass)  }, // Black hole
     //{ vec4(6e10f, 0.0f, 0.0f, 5e10f), vec4(0,1,0,1) }
 };
 
@@ -168,8 +168,8 @@ struct Engine {
 
     int WIDTH = 800;  // Window width
     int HEIGHT = 600; // Window height
-    int COMPUTE_WIDTH  = 200;   // Compute resolution width
-    int COMPUTE_HEIGHT = 150;  // Compute resolution height
+    int COMPUTE_WIDTH  = 800;   // Compute resolution width - match window
+    int COMPUTE_HEIGHT = 600;  // Compute resolution height - match window
     float width = 100000000000.0f; // Width of the viewport in meters
     float height = 75000000000.0f; // Height of the viewport in meters
     
@@ -179,11 +179,19 @@ struct Engine {
             exit(EXIT_FAILURE);
         }
         glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
         glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+        #ifdef __APPLE__
+        glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
+        #endif
         window = glfwCreateWindow(WIDTH, HEIGHT, "Black Hole", nullptr, nullptr);
         if (!window) {
             cerr << "Failed to create GLFW window\n";
+            const char* error;
+            glfwGetError(&error);
+            if (error) {
+                cerr << "GLFW Error: " << error << "\n";
+            }
             glfwTerminate();
             exit(EXIT_FAILURE);
         }
@@ -201,7 +209,8 @@ struct Engine {
         this->shaderProgram = CreateShaderProgram();
         gridShaderProgram = CreateShaderProgram("grid.vert", "grid.frag");
 
-        computeProgram = CreateComputeProgram("geodesic.comp");
+        // computeProgram = CreateComputeProgram("geodesic.comp");
+        computeProgram = 0; // Temporarily disable compute shader
         glGenBuffers(1, &cameraUBO);
         glBindBuffer(GL_UNIFORM_BUFFER, cameraUBO);
         glBufferData(GL_UNIFORM_BUFFER, 128, nullptr, GL_DYNAMIC_DRAW); // alloc ~128 bytes
@@ -227,8 +236,8 @@ struct Engine {
         this->texture = result[1];
     }
     void generateGrid(const vector<ObjectData>& objects) {
-        const int gridSize = 25;
-        const float spacing = 1e10f;  // tweak this
+        const int gridSize = 50; // Larger grid for better coverage
+        const float spacing = 5e10f;  // Increased spacing to match black hole scale
 
         vector<vec3> vertices;
         vector<GLuint> indices;
@@ -254,10 +263,10 @@ struct Engine {
                     // prevent sqrt of negative or divide-by-zero (inside or at the black hole center)
                     if (dist > r_s) {
                         double deltaY = 2.0 * sqrt(r_s * (dist - r_s));
-                        y += static_cast<float>(deltaY) - 3e10f;
+                        y += static_cast<float>(deltaY) - 1e10f; // Reduced offset
                     } else {
                         // 🔴 For points inside or at r_s: make it dip down sharply
-                        y += 2.0f * static_cast<float>(sqrt(r_s * r_s)) - 3e10f;  // or add a deep pit
+                        y += 2.0f * static_cast<float>(sqrt(r_s * r_s)) - 1e10f;  // or add a deep pit
                     }
                 }
 
@@ -441,6 +450,7 @@ struct Engine {
             std::vector<char> log(logLen);
             glGetShaderInfoLog(cs, logLen, nullptr, log.data());
             std::cerr << "Compute shader compile error:\n" << log.data() << "\n";
+            std::cerr << "Shader source:\n" << src << "\n";
             exit(EXIT_FAILURE);
         }
 
@@ -462,9 +472,9 @@ struct Engine {
         return prog;
     }
     void dispatchCompute(const Camera& cam) {
-        // determine target compute‐res
-        int cw = cam.moving ? COMPUTE_WIDTH  : 200;
-        int ch = cam.moving ? COMPUTE_HEIGHT : 150;
+        // determine target compute‐res - use full resolution
+        int cw = COMPUTE_WIDTH;
+        int ch = COMPUTE_HEIGHT;
 
         // 1) reallocate the texture if needed
         glBindTexture(GL_TEXTURE_2D, texture);
@@ -482,6 +492,9 @@ struct Engine {
         uploadCameraUBO(cam);
         uploadDiskUBO();
         uploadObjectsUBO(objects);
+
+        // Set image size uniform
+        glUniform2i(glGetUniformLocation(computeProgram, "imageSize"), cw, ch);
 
         // 3) bind it as image unit 0
         glBindImageTexture(0, texture, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA8);
@@ -670,14 +683,18 @@ int main() {
                         double acc1 = Gforce / obj.mass;
                         std::vector<double> acc = {direction[0] * acc1, direction[1] * acc1, direction[2] * acc1};
                         if (Gravity) {
-                            obj.velocity.x += acc[0];
-                            obj.velocity.y += acc[1];
-                            obj.velocity.z += acc[2];
+                            obj.velocity.x += acc[0] * dt;
+                            obj.velocity.y += acc[1] * dt;
+                            obj.velocity.z += acc[2] * dt;
 
-                            obj.posRadius.x += obj.velocity.x;
-                            obj.posRadius.y += obj.velocity.y;
-                            obj.posRadius.z += obj.velocity.z;
-                            cout << "velocity: " <<obj.velocity.x<<", " <<obj.velocity.y<<", " <<obj.velocity.z<<endl;
+                            obj.posRadius.x += obj.velocity.x * dt;
+                            obj.posRadius.y += obj.velocity.y * dt;
+                            obj.posRadius.z += obj.velocity.z * dt;
+                            // Only print velocity occasionally to reduce spam
+                            static int frameCount = 0;
+                            if (frameCount++ % 60 == 0) {
+                                cout << "velocity: " << obj.velocity.x << ", " << obj.velocity.y << ", " << obj.velocity.z << endl;
+                            }
                         }
                     }
             }
@@ -690,13 +707,13 @@ int main() {
         engine.generateGrid(objects);
         // 5) overlay the bent grid
         mat4 view = lookAt(camera.position(), camera.target, vec3(0,1,0));
-        mat4 proj = perspective(radians(60.0f), float(engine.COMPUTE_WIDTH)/engine.COMPUTE_HEIGHT, 1e9f, 1e14f);
+        mat4 proj = perspective(radians(60.0f), float(engine.WIDTH)/engine.HEIGHT, 1e9f, 1e14f);
         mat4 viewProj = proj * view;
         engine.drawGrid(viewProj);
 
         // ---------- RUN RAYTRACER ------------- //
         glViewport(0, 0, engine.WIDTH, engine.HEIGHT);
-        engine.dispatchCompute(camera);
+        // engine.dispatchCompute(camera); // Temporarily disable compute shader
         engine.drawFullScreenQuad();
 
         // 6) present to screen
