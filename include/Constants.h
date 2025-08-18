@@ -30,8 +30,8 @@ constexpr float DEFAULT_VIEWPORT_HEIGHT = static_cast<float>(WINDOW_HEIGHT);
 // These values are chosen to guarantee the grid is in view initially.
 // -------------------------------
 constexpr float DEFAULT_CAMERA_RADIUS = 60.0f;
-constexpr float MIN_CAMERA_RADIUS     = 2.0f;
-constexpr float MAX_CAMERA_RADIUS     = 500.0f;
+constexpr float MIN_CAMERA_RADIUS     = 0.5f;     // Allow zooming in much closer
+constexpr float MAX_CAMERA_RADIUS     = 200.0f;   // Limit zoom out to keep grid visible
 
 constexpr float CAMERA_ORBIT_SPEED    = 0.005f;
 constexpr float CAMERA_ZOOM_SPEED     = 2.0f;     // FIXED: was double w/ float literal; keep as float
@@ -50,7 +50,7 @@ constexpr float PROJECTION_FAR  = 1000.0f;        // FIXED: smaller, but plenty 
 // Smaller spacing + modest size = visible grid around origin.
 // Warp offset is 0 for now to avoid pushing the grid out of view.
 // -------------------------------
-constexpr int   GRID_SIZE       = 10;
+constexpr int   GRID_SIZE       = 100;
 constexpr float GRID_SPACING    = 1.0f;           // FIXED: was 10.0f; makes grid dense & visible
 constexpr float GRID_WARP_OFFSET= 0.0f;           // FIXED: was 10.0f; start with no displacement
 

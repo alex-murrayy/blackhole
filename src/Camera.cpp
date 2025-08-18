@@ -10,9 +10,9 @@ Camera::Camera() { reset(); }
 
 void Camera::reset() {
     m_target = glm::vec3(0.0f); // Y will be set each frame from GridRenderer
-    m_minRadius = computeFitRadius();
-    m_radius    = m_minRadius * 1.2f;
-    m_maxRadius = std::max(m_minRadius * 50.0f, m_minRadius + 1.0f);
+    m_minRadius = computeFitRadius() * 0.1f; // Allow zooming in much closer (10% of fit radius)
+    m_radius    = computeFitRadius() * 1.2f; // Start at normal fit radius
+    m_maxRadius = std::max(computeFitRadius() * 20.0f, m_minRadius + 1.0f); // Limit zoom out
 
     m_yaw   = 0.0f;
     m_pitch = 0.6f; // ~34°
@@ -38,8 +38,8 @@ glm::vec3 Camera::position() const {
 }
 
 void Camera::update() {
-    m_minRadius = computeFitRadius();
-    m_maxRadius = std::max(m_minRadius * 50.0f, m_minRadius + 1.0f);
+    m_minRadius = computeFitRadius() * 0.1f; // Allow zooming in much closer (10% of fit radius)
+    m_maxRadius = std::max(computeFitRadius() * 20.0f, m_minRadius + 1.0f); // Limit zoom out
     if (m_radius < m_minRadius) m_radius = m_minRadius;
     if (m_radius > m_maxRadius) m_radius = m_maxRadius;
 
